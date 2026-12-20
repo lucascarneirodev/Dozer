@@ -37,8 +37,12 @@ Override with the label `dozer.group=<name>` or with `GroupOverrides` in the set
 
 Requirements: Windows 10/11 and Docker Desktop with the WSL 2 backend. .NET Framework 4.8 ships with Windows.
 
+**Download:** get `Dozer.exe` from the [latest release](https://github.com/lucascarneirodev/Dozer/releases/latest), put it in a folder you keep (for example `%LOCALAPPDATA%\Programs\Dozer`) and run it. The exe is not code signed, so SmartScreen may warn the first time; `SHA256SUMS.txt` in the release has its checksum.
+
+**Build from source:**
+
 ```powershell
-git clone <this repo>
+git clone https://github.com/lucascarneirodev/Dozer.git
 cd Dozer
 .\build.ps1          # uses the C# compiler included in Windows, no SDK needed
 .\dist\Dozer.exe     # starts in the tray, adds a Start menu shortcut and starts at logon
