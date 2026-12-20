@@ -48,18 +48,26 @@ namespace Dozer
             icon.Icon = icoNormal;
             icon.Text = "Dozer";
             icon.ContextMenuStrip = menu;
-            icon.MouseUp += (s, e) =>
-            {
-                if (e.Button != MouseButtons.Left) return;
-                var mi = typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic);
-                if (mi != null) mi.Invoke(icon, null);
-            };
+            icon.MouseUp += (s, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
+            icon.BalloonTipClicked += (s, e) => ShowWindow();
             icon.Visible = true;
 
             WatchConfig();
             StartDumpListener();
             Autostart.EnsureRegistered();
+            Shortcut.EnsureStartMenu();
             engine.Start();
+        }
+
+        SettingsForm window;
+
+        public void ShowWindow()
+        {
+            if (window == null || window.IsDisposed) window = new SettingsForm(engine, icoNormal);
+            if (!window.Visible) window.Show();
+            if (window.WindowState == FormWindowState.Minimized) window.WindowState = FormWindowState.Normal;
+            window.Activate();
+            window.BringToFront();
         }
 
         void Post(Action a)
@@ -99,13 +107,13 @@ namespace Dozer
         void BuildMenu()
         {
             menu.SuspendLayout();
-            foreach (ToolStripItem it in menu.Items) it.Dispose();
+            var old = menu.Items.Cast<ToolStripItem>().ToList(); // Dispose removes items from the collection
             menu.Items.Clear();
+            foreach (var it in old) it.Dispose();
             var cfg = engine.Cfg;
             var snap = engine.Snapshot;
 
-            var title = new ToolStripMenuItem("Dozer  -  stops idle Docker containers");
-            title.Enabled = false;
+            var title = Action("Open Dozer", ShowWindow);
             title.Font = new Font(menu.Font, FontStyle.Bold);
             menu.Items.Add(title);
             if (engine.DockerStatus != null) AddInfo(engine.DockerStatus);
@@ -160,31 +168,12 @@ namespace Dozer
 
         ToolStripMenuItem GroupItem(GroupView g, Config cfg)
         {
-            string state;
-            Image dot;
-            if (g.Waking) { state = "starting..."; dot = dotSleeping; }
-            else if (g.Sleeping)
-            {
-                state = "sleeping" + (g.SleepingSince > DateTime.MinValue ? " since " + g.SleepingSince.ToString("HH:mm") : "");
-                dot = dotSleeping;
-            }
-            else if (g.NeverStop) { state = "always on"; dot = dotPinned; }
-            else if (g.KeptFor.Count > 0 && (DateTime.Now - g.LastActivity).TotalMinutes >= 1.5)
-            {
-                state = "idle, kept on for " + string.Join(", ", g.KeptFor);
-                dot = dotIdle;
-            }
-            else
-            {
-                double idleMin = (DateTime.Now - g.LastActivity).TotalMinutes;
-                if (idleMin < 1.5) { state = "in use"; dot = dotRunning; }
-                else
-                {
-                    int left = (int)Math.Ceiling(cfg.IdleMinutes - idleMin);
-                    state = "idle " + (int)idleMin + " min" + (cfg.Paused ? "" : ", stops in " + Math.Max(left, 0) + " min");
-                    dot = dotIdle;
-                }
-            }
+            GroupKind kind;
+            string state = GroupText.State(g, cfg, out kind);
+            Image dot = kind == GroupKind.InUse ? dotRunning
+                      : kind == GroupKind.Idle ? dotIdle
+                      : kind == GroupKind.AlwaysOn ? dotPinned
+                      : dotSleeping;
             var item = new ToolStripMenuItem(g.Name + "   -   " + state);
             item.Image = dot;
 
@@ -255,7 +244,13 @@ namespace Dozer
         {
             reloadTimer = new System.Windows.Forms.Timer();
             reloadTimer.Interval = 800;
-            reloadTimer.Tick += (s, e) => { reloadTimer.Stop(); engine.ReloadConfig(); UpdateIcon(); };
+            reloadTimer.Tick += (s, e) =>
+            {
+                reloadTimer.Stop();
+                engine.ReloadConfig();
+                UpdateIcon();
+                if (window != null && !window.IsDisposed && window.Visible) window.ReloadSettings();
+            };
             try
             {
                 watcher = new FileSystemWatcher(Paths.Dir, "config.json");
@@ -288,6 +283,7 @@ namespace Dozer
             string verb = sp < 0 ? cmd : cmd.Substring(0, sp);
             string arg = sp < 0 ? "" : cmd.Substring(sp + 1).Trim();
             if (verb == "dump-menu") DumpMenu();
+            else if (verb == "show") { ShowWindow(); if (arg.Length > 0) window.SelectTab(arg); }
             else if (verb == "stop" && arg.Length > 0) engine.StopNow(arg);
             else if (verb == "wake" && arg.Length > 0) engine.WakeNow(arg);
         }
@@ -319,6 +315,7 @@ namespace Dozer
         void ExitApp()
         {
             Log.Info("exit requested");
+            if (window != null && !window.IsDisposed) window.Dispose();
             engine.Shutdown();
             if (watcher != null) watcher.Dispose();
             icon.Visible = false;

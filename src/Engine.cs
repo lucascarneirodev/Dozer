@@ -36,6 +36,7 @@ namespace Dozer
         Dictionary<string, long> prevCpu;
         DateTime prevAt;
         DateTime lastPollAt;
+        bool wakeActive;
         readonly Dictionary<string, int> prevRestarts = new Dictionary<string, int>();
         readonly Dictionary<string, List<DateTime>> restartEvents = new Dictionary<string, List<DateTime>>();
         string ruleSignature;
@@ -67,6 +68,7 @@ namespace Dozer
         {
             lock (sync)
             {
+                wakeActive = Cfg.WakeOnAccess;
                 if (Cfg.WakeOnAccess)
                     foreach (var g in st.Sleeping) OpenListeners(g);
             }
@@ -89,11 +91,12 @@ namespace Dozer
             var c = Config.Load();
             lock (sync)
             {
-                bool wakeChanged = c.WakeOnAccess != Cfg.WakeOnAccess;
                 Cfg = c;
                 Log.Verbose = c.Verbose;
-                if (wakeChanged)
+                // Compare with what is actually active: menu and window edit Cfg in place before saving.
+                if (c.WakeOnAccess != wakeActive)
                 {
+                    wakeActive = c.WakeOnAccess;
                     if (c.WakeOnAccess) foreach (var g in st.Sleeping) OpenListeners(g);
                     else { foreach (var l in listeners.Values) l.Stop(); listeners.Clear(); }
                 }

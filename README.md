@@ -41,28 +41,31 @@ Requirements: Windows 10/11 and Docker Desktop with the WSL 2 backend. .NET Fram
 git clone <this repo>
 cd Dozer
 .\build.ps1          # uses the C# compiler included in Windows, no SDK needed
-.\dist\Dozer.exe     # starts in the tray and registers itself to start at logon
+.\dist\Dozer.exe     # starts in the tray, adds a Start menu shortcut and starts at logon
 ```
 
 The startup entry is a per-user scheduled task named `Dozer` (toggle it from the menu).
 
 ## Using it
 
-Click the tray icon (the blue "z"):
+Click the tray icon (the blue "z") or open **Dozer** from the Start menu to get the window:
 
-- Each group shows whether it is in use, idle (and when it will stop) or sleeping. Open a group to stop or
-  start it now, or mark it **Never stop automatically**.
-- **Stop after idle for**: 5 minutes to 4 hours (default 15 minutes).
-- **Start containers on first request**, **Pause automatic stopping**, **Notifications**, **Start with Windows**.
-- **Open settings file** and **Open log**.
+- **Containers**: every group, its state (in use, idle and when it will stop, sleeping), last activity
+  and ports. Select one to stop or start it now, or tick **Never stop automatically**.
+- **Settings**: idle time, check interval, pause, wake on first request, notifications, start with
+  Windows, and the advanced thresholds. Changes are saved as you make them.
+- **Log**: the latest log lines.
+
+Right-click the tray icon for a quick menu with the same group actions and toggles.
 
 Command line (talks to the running instance):
 
 ```powershell
 Dozer.exe --stop <group>    # stop now; it wakes on the next request
 Dozer.exe --wake <group>    # start a sleeping group now
+Dozer.exe --show [tab]      # open the window (tab: containers, settings or log)
 Dozer.exe --dump-menu       # write the menu to %USERPROFILE%\.dozer\menu.txt
-Dozer.exe --uninstall       # remove the startup task, the counting rules and the helper container
+Dozer.exe --uninstall       # remove the startup task, Start menu shortcut, counting rules and helper container
 ```
 
 ## Settings

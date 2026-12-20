@@ -20,34 +20,31 @@ namespace Dozer
             if (args.Length > 0 && args[0] == "--uninstall")
             {
                 Autostart.Remove();
+                Shortcut.Remove();
                 Traffic.Remove();
                 DockerCli.Run("rm -f " + Traffic.HelperName, null, 60000);
                 return 0;
             }
 
-            if (args.Length > 0 && (args[0] == "--dump-menu" || args[0] == "--stop" || args[0] == "--wake"))
+            if (args.Length > 0 && (args[0] == "--dump-menu" || args[0] == "--stop" || args[0] == "--wake" || args[0] == "--show"))
             {
                 // Sends a command to the running instance:
                 //   --dump-menu      writes the tray menu to %USERPROFILE%\.dozer\menu.txt
                 //   --stop <group>   stops a group now (it wakes on the next request)
                 //   --wake <group>   starts a sleeping group now
-                Paths.Ensure();
-                EventWaitHandle ev;
-                if (!EventWaitHandle.TryOpenExisting(TrayApp.CommandEventName, out ev))
-                {
-                    Console.Error.WriteLine("Dozer is not running.");
-                    return 1;
-                }
-                string cmd = args[0].TrimStart('-') + (args.Length > 1 ? " " + args[1] : "");
-                System.IO.File.WriteAllText(TrayApp.CommandFile, cmd);
-                ev.Set();
-                return 0;
+                //   --show           opens the Dozer window
+                return SendCommand(args[0].TrimStart('-') + (args.Length > 1 ? " " + args[1] : "")) ? 0 : 1;
             }
 
             bool created;
             using (var mutex = new Mutex(true, "Local\\Dozer.SingleInstance", out created))
             {
-                if (!created) return 0;
+                if (!created)
+                {
+                    // Already running (e.g. opened from the Start menu): show its window.
+                    SendCommand("show");
+                    return 0;
+                }
                 Paths.Ensure();
                 Log.Info("Dozer " + Assembly.GetExecutingAssembly().GetName().Version + " starting");
                 Application.EnableVisualStyles();
@@ -58,6 +55,60 @@ namespace Dozer
                 Log.Info("Dozer stopped");
             }
             return 0;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool AllowSetForegroundWindow(int processId);
+
+        static bool SendCommand(string cmd)
+        {
+            Paths.Ensure();
+            EventWaitHandle ev;
+            if (!EventWaitHandle.TryOpenExisting(TrayApp.CommandEventName, out ev))
+            {
+                Console.Error.WriteLine("Dozer is not running.");
+                return false;
+            }
+            System.IO.File.WriteAllText(TrayApp.CommandFile, cmd);
+            AllowSetForegroundWindow(-1); // let the running instance bring its window to the front
+            ev.Set();
+            return true;
+        }
+    }
+
+    /// <summary>Start menu shortcut, so Dozer can be opened like any app.</summary>
+    public static class Shortcut
+    {
+        static string LinkPath
+        {
+            get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Dozer.lnk"); }
+        }
+
+        public static void EnsureStartMenu()
+        {
+            try
+            {
+                string exe = Application.ExecutablePath;
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                if (System.IO.File.Exists(LinkPath))
+                {
+                    dynamic existing = shell.CreateShortcut(LinkPath);
+                    if (string.Equals((string)existing.TargetPath, exe, StringComparison.OrdinalIgnoreCase)) return;
+                }
+                dynamic s = shell.CreateShortcut(LinkPath);
+                s.TargetPath = exe;
+                s.WorkingDirectory = System.IO.Path.GetDirectoryName(exe);
+                s.Description = "Stops idle Docker containers and starts them again on the first request";
+                s.IconLocation = exe + ",0";
+                s.Save();
+                Log.Info("created Start menu shortcut " + LinkPath);
+            }
+            catch (Exception ex) { Log.Warn("Start menu shortcut: " + ex.Message); }
+        }
+
+        public static void Remove()
+        {
+            try { System.IO.File.Delete(LinkPath); } catch { }
         }
     }
 
